@@ -1,0 +1,1337 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="x-dns-prefetch-control" content="off">
+  <title>Новая вкладка</title>
+  <link id="tab-icon" rel="icon">
+  <style>
+    @font-face {
+      font-family: "Tab Hasklug";
+      src: local("Hasklug Nerd Font"), url("hasklug-subset.woff2") format("woff2");
+      font-display: swap;
+    }
+    :root {
+      color-scheme: dark;
+      --bg: #131316;
+      --surface: #1f1f22;
+      --text: #e4e2e5;
+      --accent: #b9c5f0;
+      --on-accent: #131316;
+      --muted: color-mix(in srgb, var(--text) 72%, var(--bg));
+      --border: color-mix(in srgb, var(--text) 22%, var(--surface));
+      --hover: color-mix(in srgb, var(--accent) 12%, var(--surface));
+      --tile-size: 134px;
+      --tile-height: 98px;
+      --icon-size: 29px;
+      --tile-icon-align: center;
+      --tile-label-align: center;
+      --tile-content-align: space-between;
+      --gap: 12px;
+      --inset: 24px;
+      --tile-radius: 12px;
+      --tile-border-width: 1px;
+      --tile-border: var(--border);
+      --tile-active-border: var(--accent);
+      --tile-move-ms: 140ms;
+      --tile-fade-ms: 140ms;
+      --tile-move-curve: ease;
+      --tile-fade-curve: ease;
+      --page-text: var(--text);
+      --page-muted: var(--muted);
+      background: var(--bg);
+      color: var(--text);
+      font: 15px/1.5 "Tab Hasklug", "Hasklug Nerd Font", monospace;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    .awaiting-frame { visibility: hidden; }
+    body { margin: 0; }
+    h1, h2, h3, p { margin: 0; }
+    button, input, select { font: inherit; color: inherit; }
+    button {
+      padding: .55rem .8rem;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      background: var(--surface);
+      cursor: pointer;
+    }
+    button:disabled { opacity: .5; cursor: default; }
+    button:hover:not(:disabled) { background: var(--hover); border-color: var(--accent); }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    :root[data-translucent-background]:not(.settings-mode) { background: transparent; }
+    #background-frame {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      overflow: hidden;
+      pointer-events: none;
+    }
+    #backdrop {
+      position: absolute;
+      inset: 0;
+      opacity: var(--background-opacity, 100%);
+      background: radial-gradient(ellipse at 65% 5%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 65%), var(--bg);
+    }
+    :root[data-blurred-background] #backdrop {
+      inset: calc(-2 * var(--background-blur));
+      filter: blur(var(--background-blur));
+    }
+    .has-wallpaper {
+      --page-text: #fafafa;
+      --page-muted: #eeeef3;
+    }
+    .has-wallpaper #backdrop {
+      background: var(--wallpaper-poster, none) center / cover no-repeat var(--bg);
+    }
+    .has-wallpaper #backdrop::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(165deg, rgb(12 13 19 / .50), rgb(12 13 19 / .72));
+    }
+    #backdrop > :is(img, video, canvas) {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    main {
+      display: flex;
+      flex-direction: column;
+      max-inline-size: 72rem;
+      min-block-size: 100svh;
+      margin-inline: auto;
+      padding: clamp(18px, 4vh, 40px) var(--inset) 40px;
+      color: var(--page-text);
+    }
+    .nav { position: fixed; z-index: 2; pointer-events: none; }
+    [data-brand-corner] > .corner-brand {
+      --brand-x: calc(var(--brand-inset-x, 0px) * var(--brand-preview-scale, 1));
+      --brand-y: calc(var(--brand-inset-y, 0px) * var(--brand-preview-scale, 1));
+      inset: var(--brand-y) auto auto var(--brand-x);
+    }
+    [data-brand-corner^="bottom-"] > .corner-brand { top: auto; bottom: var(--brand-y); }
+    [data-brand-corner$="-right"] > .corner-brand { right: var(--brand-x); left: auto; }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: .65rem;
+      color: var(--page-muted);
+      font-size: .8rem;
+      text-transform: uppercase;
+      letter-spacing: .12em;
+      white-space: nowrap;
+    }
+    .brand::before {
+      content: "";
+      flex: 0 0 8px;
+      block-size: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+    }
+    .settings-mode #page { display: none; }
+    #settings-status:not(:empty) { position: fixed; inset: 40% 1rem auto; text-align: center; }
+    .workspace {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      gap: 1.6rem;
+      min-inline-size: 0;
+      padding-block-start: clamp(2rem, 13vh, 8rem);
+    }
+    #page[data-placement="center"] .workspace { justify-content: center; padding-block-start: 1.2rem; }
+    #page[data-placement="bottom"] .workspace { justify-content: flex-end; padding-block-start: 1.2rem; }
+    #page .workspace[data-positioned] {
+      display: grid;
+      grid-template-areas: "surface";
+      justify-content: stretch;
+      gap: 0;
+      padding-block-start: .65rem;
+    }
+    #page .workspace[data-positioned] > [data-component] {
+      position: relative;
+      grid-area: surface;
+      align-self: start;
+      justify-self: start;
+      inset: var(--component-y) auto auto var(--component-x);
+      transform: translate(calc(-1 * var(--component-x)), calc(-1 * var(--component-y)));
+    }
+    #page .workspace[data-positioned="grid"] > [data-component],
+    #model-workspace[data-positioned][data-positioned="grid"] > [data-component] {
+      inset: min(max(var(--component-y), var(--component-stack-y, 0%)),
+          var(--component-grid-cap-y, var(--component-max-y, 0%))) auto auto
+        min(var(--component-x), var(--component-max-x, 0%));
+      transform: none;
+    }
+    [data-positioned="grid"][data-compact-stack] {
+      --grid-search-limit: max(0%, calc(var(--grid-rows-limit, 100%) - var(--grid-search-clearance, 0%)));
+    }
+    [data-positioned="grid"][data-compact-stack] > [data-component="search"] {
+      --component-grid-cap-y: min(var(--component-max-y, 0%), var(--grid-search-limit));
+    }
+    [data-positioned="grid"][data-compact-stack] > [data-component="rows"] {
+      --component-stack-y: calc(min(var(--grid-search-y), var(--grid-search-limit)) + var(--grid-search-clearance, 0%));
+      --component-grid-cap-y: max(var(--component-max-y, 0%), var(--grid-search-clearance, 0%));
+    }
+    .workspace[data-positioned] > .page-heading { inline-size: fit-content; max-inline-size: 100%; }
+    .workspace[data-positioned] > #dashboard { inline-size: min(100%, var(--rows-width, 100%)); }
+    .workspace[data-positioned] > .search { z-index: 1; }
+    #page:not([data-brand]) .nav { display: none; }
+    #page[data-text-align="center"] .page-heading { text-align: center; }
+    #page[data-text-align="end"] .page-heading { text-align: end; }
+    #page[data-text-align="center"] .heading-title { justify-content: center; }
+    #page[data-text-align="end"] .heading-title { justify-content: flex-end; }
+    #page[data-text-align="center"] .search { align-self: center; }
+    #page[data-text-align="end"] .search { align-self: flex-end; }
+    #page[data-rows-align="center"] .grid { justify-content: safe center; }
+    #page[data-rows-align="end"] .grid { justify-content: safe end; }
+    .heading-title { display: flex; align-items: center; gap: .3em; flex-wrap: wrap; }
+    #title, .lead { min-inline-size: 0; overflow-wrap: anywhere; }
+    #heading-icon { --icon-size: .72em; flex: 0 0 auto; }
+    h1 { font-size: clamp(1.9rem, 5.5vw, 3.55rem); line-height: 1.06; letter-spacing: -.055em; }
+    .lead { margin-block-start: .65rem; color: var(--page-muted); font-size: .92rem; }
+    .search {
+      --search-frame-width: var(--search-outline-width, 1px);
+      --search-frame-color: var(--search-outline-color, var(--border));
+      --search-fill: var(--surface);
+      --search-menu-radius: 1.3rem;
+      display: flex;
+      position: relative;
+      align-self: flex-start;
+      inline-size: fit-content;
+      max-inline-size: 100%;
+      min-block-size: 2.55rem;
+      border: var(--search-frame-width) solid var(--search-frame-color);
+      border-radius: 999px;
+      background: var(--search-fill);
+      color: var(--text);
+    }
+    .search input {
+      flex: 0 1 auto;
+      inline-size: var(--search-width, 540px);
+      min-inline-size: 0;
+      padding: .4rem .85rem;
+      border: 0;
+      border-radius: inherit;
+      background: transparent;
+    }
+    .search button {
+      display: grid;
+      flex: 0 0 auto;
+      place-items: center;
+      min-inline-size: 2.55rem;
+      padding: .35rem .75rem;
+      border: 0;
+      border-radius: inherit;
+      background: transparent;
+    }
+    .search button:has(#search-icon:not([hidden])) { order: -1; }
+    .search:has(#search-icon:not([hidden])) input { padding-inline-start: .2rem; }
+    .search:focus-within {
+      --search-frame-color: var(--search-outline-color, var(--accent));
+      --search-fill: var(--hover);
+    }
+    .search :is(input, button):focus { outline: none; }
+    .search button:focus-visible { background: color-mix(in srgb, var(--accent) 24%, var(--surface)); }
+    .search .icon { --icon-size: 21px; }
+    .search:has(> #search-suggestions:not([hidden])) {
+      z-index: 3;
+      border-block-end-color: transparent;
+      border-radius: var(--search-menu-radius) var(--search-menu-radius) 0 0;
+    }
+    #search-suggestions {
+      position: absolute;
+      inset-block-start: 100%;
+      inset-inline: calc(-1 * var(--search-frame-width));
+      max-block-size: min(18rem, 55dvh);
+      overflow-y: auto;
+      margin: 0;
+      padding: .25rem;
+      list-style: none;
+      border: var(--search-frame-width) solid var(--search-frame-color);
+      border-block-start: 0;
+      border-radius: 0 0 var(--search-menu-radius) var(--search-menu-radius);
+      background: var(--search-fill);
+      clip-path: inset(0 -1.5rem -1.5rem);
+      box-shadow: 0 .35rem 1rem rgb(0 0 0 / .25);
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      #search-suggestions:not([hidden]) { animation: search-suggestions-reveal 170ms ease-out; }
+      @keyframes search-suggestions-reveal {
+        from { clip-path: inset(0 -1.5rem 100%); }
+      }
+    }
+    #search-suggestions li {
+      display: flex;
+      align-items: baseline;
+      gap: .65rem;
+      padding: .35rem .65rem;
+      border-radius: 9px;
+      cursor: pointer;
+      overflow-wrap: anywhere;
+    }
+    #search-suggestions li > span:first-child { color: var(--muted); }
+    #search-suggestions li:hover,
+    #search-suggestions li[aria-selected="true"] {
+      background: color-mix(in srgb, var(--accent) 14%, var(--search-fill));
+    }
+    .group + .group { margin-block-start: 1.4rem; }
+    .section-head {
+      display: flex;
+      align-items: center;
+      gap: .7rem;
+      margin-block-end: .4rem;
+      color: var(--page-muted);
+    }
+    .section-head h2 { font-size: .92rem; overflow-wrap: anywhere; }
+    .section-head::after {
+      content: "";
+      flex: 1;
+      block-size: 1px;
+      background: color-mix(in srgb, var(--page-muted) 22%, transparent);
+    }
+    .shortcut-rows { display: grid; gap: var(--gap); }
+    .grid {
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: min(var(--tile-size), 100%);
+      justify-content: start;
+      align-items: start;
+      gap: var(--gap);
+      overflow-x: auto;
+      margin: 0;
+      padding: var(--row-headroom, 9px) 5px 8px;
+      list-style: none;
+      scrollbar-width: thin;
+      scrollbar-color: var(--accent) transparent;
+      scroll-padding-inline: 5px;
+    }
+    .grid:empty { min-block-size: calc(var(--tile-height) + 17px); }
+    .empty { display: none; color: var(--page-muted); font-size: .9rem; }
+    .shortcut-rows:empty + .empty { display: block; }
+    .tile { position: relative; min-inline-size: 0; }
+    .tile .shortcut-face {
+      display: grid;
+      position: relative;
+      inline-size: 100%;
+      grid-template-columns: minmax(0, 1fr);
+      justify-items: start;
+      align-content: var(--card-content-align, var(--tile-content-align));
+      gap: .45rem;
+      block-size: var(--tile-height);
+      --fit-icon: min(var(--icon-size), calc(var(--tile-size) - 38px), max(14px, calc(var(--tile-height) - 64px)));
+      --shortcut-frame-width: var(--shortcut-outline-width, var(--tile-border-width));
+      --shortcut-inner-radius: max(0px, calc(var(--tile-radius) - var(--shortcut-frame-width)));
+      padding: .75rem;
+      overflow: clip;
+      border: var(--shortcut-frame-width) solid var(--tile-border);
+      border-radius: var(--tile-radius);
+      background-color: var(--face-fill, var(--shortcut-fill, var(--surface)));
+      background-image: var(--face-image, none);
+      background-position: center, center var(--cover-position, 50%);
+      background-size: cover;
+      color: var(--shortcut-text, var(--text));
+      text-decoration: none;
+      transition: background-color var(--tile-fade-ms) var(--tile-fade-curve),
+        border-color var(--tile-fade-ms) var(--tile-fade-curve),
+        transform var(--tile-move-ms) var(--tile-move-curve),
+        box-shadow var(--tile-fade-ms) var(--tile-fade-curve);
+    }
+    .tile .shortcut-face[data-cover="image"] {
+      --face-image: linear-gradient(rgb(10 12 18 / var(--cover-shade)), rgb(10 12 18 / var(--cover-shade))),
+        var(--cover-image);
+      color: #fafafa;
+    }
+    .tile .shortcut-face[data-cover="waves"] { --face-image: var(--cover-image); }
+    .tile .shortcut-face:is([data-material], [data-aperture]) { z-index: 0; background: transparent; }
+    .tile .shortcut-face:is([data-material], [data-aperture])::before { content: ""; }
+    .tile .shortcut-face::before, .tile .shortcut-glass, .tile .shortcut-wave-view {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      border-radius: var(--shortcut-inner-radius);
+    }
+    .tile .shortcut-face::before {
+      z-index: -1;
+      opacity: var(--shortcut-opacity, 100%);
+      background-color: var(--face-fill, var(--shortcut-fill, var(--surface)));
+      background-image: var(--face-image, none);
+      background-position: center, center var(--cover-position, 50%);
+      background-size: cover;
+      transition: background-color var(--tile-fade-ms) var(--tile-fade-curve);
+    }
+    .tile .shortcut-glass { display: none; z-index: -2; }
+    .tile .shortcut-wave-view {
+      display: none;
+      z-index: -1;
+      overflow: clip;
+      opacity: var(--shortcut-opacity, 100%);
+      background-color: var(--face-fill, var(--shortcut-fill, var(--surface)));
+      transition: background-color var(--tile-fade-ms) var(--tile-fade-curve);
+    }
+    .tile .shortcut-wave-view canvas { display: block; width: 100%; height: 100%; object-fit: cover; }
+    .tile .shortcut-face[data-blurred-tile] > .shortcut-glass {
+      display: block;
+      backdrop-filter: blur(var(--shortcut-blur));
+    }
+    .tile .shortcut-face[data-aperture]::before,
+    .tile .shortcut-face[data-aperture]::after,
+    .tile .shortcut-face[data-aperture] > :is(.shortcut-glass, .shortcut-wave-view) {
+      mask-image: linear-gradient(#000, #000), var(--aperture-shape);
+      mask-size: 100% 100%, var(--aperture-size, 0px) var(--aperture-size, 0px);
+      mask-position: center, var(--aperture-x, 0px) var(--aperture-y, 0px);
+      mask-repeat: no-repeat;
+      mask-composite: exclude;
+    }
+    .tile .shortcut-face[data-no-outline] { --shortcut-frame-width: 0px; }
+    .tile .shortcut-face:not([data-no-highlight], [data-hover="none"], [data-cover="image"]):is(:hover, :focus-visible, .effect-preview) {
+      --face-fill: color-mix(in srgb, var(--accent) 12%, var(--shortcut-fill, var(--surface)));
+    }
+    .tile .shortcut-face:not([data-no-highlight], [data-hover="none"]):is(:hover, :focus-visible, .effect-preview) {
+      border-color: var(--tile-active-border);
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .tile .shortcut-face:has(> .shortcut-wave-view[data-ready]) { z-index: 0; background: transparent; }
+      .tile .shortcut-face:has(> .shortcut-wave-view[data-ready])::before { content: none; }
+      .tile .shortcut-wave-view[data-ready] { display: block; }
+      :root:not(.no-theme-motion) .shortcut-face:is([data-hover="theme"], :not([data-hover])):is(:hover, .effect-preview) {
+        transform: translateY(-2px);
+      }
+      .tile:is(:hover, :has(> .effect-preview)) > .shortcut-face[data-hover="lift"] {
+        transform: translateY(var(--effect-lift));
+      }
+      .shortcut-face[data-hover="book"] { transform-origin: var(--book-hinge); transform-style: preserve-3d; }
+      .tile:has(> .shortcut-face[data-hover="book"])::before {
+        content: "";
+        position: absolute;
+        inset: var(--backing-inset, 0);
+        border-radius: var(--tile-radius);
+        background: var(--book-backing, transparent);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity var(--book-duration) var(--tile-fade-curve);
+      }
+      .tile:is(:hover, :has(> .effect-preview)):has(> .shortcut-face[data-hover="book"])::before { opacity: 1; }
+      .tile:has(> .shortcut-face[data-book-aperture])::before {
+        opacity: 1;
+        /* Leave a gap behind the antialiased outer edge of the closed tile. */
+        clip-path: inset(3px round max(0px, calc(var(--tile-radius) - 3px)));
+      }
+      .tile:not(:hover, :has(> .effect-preview)):has(> .shortcut-face[data-book-aperture][data-translucent-tile])::before {
+        opacity: 0;
+      }
+      .tile:is(:hover, :has(> .effect-preview)) > .shortcut-face[data-hover="book"] {
+        transform: perspective(920px) var(--book-turn);
+      }
+      .shortcut-face[data-hover="zoom"]:is(:hover, .effect-preview) { transform: scale(var(--effect-zoom)); }
+      .shortcut-face[data-hover="tilt"]:is(:hover, .effect-preview) { transform: rotate(var(--effect-tilt)); }
+      .shortcut-face[data-hover="glow"]:not([data-no-highlight]):is(:hover, .effect-preview) {
+        --glow-shadow: inset 0 0 var(--effect-glow) color-mix(in srgb, var(--accent) 56%, transparent);
+      }
+      .shortcut-face[data-hover="glow"]:not([data-aperture]) { box-shadow: var(--glow-shadow, none); }
+      .shortcut-face[data-hover="glow"][data-aperture]::before,
+      .shortcut-face[data-hover="glow"][data-aperture] > .shortcut-wave-view {
+        box-shadow: var(--glow-shadow, none);
+        transition: background-color var(--tile-fade-ms) var(--tile-fade-curve),
+          box-shadow var(--tile-fade-ms) var(--tile-fade-curve);
+      }
+      .shortcut-face[data-hover="shimmer"]:not([data-no-highlight])::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: linear-gradient(110deg, transparent 32%, rgb(255 255 255 / var(--effect-shine)) 50%, transparent 68%);
+        transform: translateX(-105%);
+        transition: transform var(--tile-move-ms) var(--tile-move-curve);
+      }
+      .shortcut-face[data-hover="shimmer"]:is(:hover, .effect-preview)::after { transform: translateX(105%); }
+      .shortcut-face[data-hover="shimmer"][data-aperture]:not([data-no-highlight])::after {
+        background-image: linear-gradient(110deg, transparent 44%, rgb(255 255 255 / var(--effect-shine)) 50%, transparent 56%);
+        background-size: 300% 100%;
+        background-position: right center;
+        transform: none;
+        transition: background-position var(--tile-move-ms) var(--tile-move-curve);
+      }
+      .shortcut-face[data-hover="shimmer"][data-aperture]:is(:hover, .effect-preview)::after {
+        background-position: left center;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) { .tile .shortcut-face { transition: none; } }
+    .icon {
+      display: grid;
+      place-items: center;
+      min-block-size: var(--icon-size);
+      color: var(--accent);
+      font-size: var(--icon-size);
+      line-height: 1;
+      overflow-wrap: anywhere;
+    }
+    .icon :is(img, svg, .icon-mask) {
+      display: block;
+      inline-size: var(--art-size, var(--icon-size));
+      block-size: var(--art-size, var(--icon-size));
+      object-fit: contain;
+      max-inline-size: 100%;
+    }
+    .icon svg { fill: currentColor; }
+    .icon-glyph { display: grid; place-items: center; text-align: center; }
+    .icon-mask { background: currentColor; mask: var(--icon-mask) center / contain no-repeat; }
+    .tile .icon {
+      --art-size: var(--fit-icon);
+      --plate-color: var(--hover);
+      position: relative;
+      isolation: isolate;
+      justify-self: var(--card-icon-align, var(--tile-icon-align));
+      inline-size: min(calc(var(--fit-icon) + 12px), 100%);
+      block-size: calc(var(--fit-icon) + 12px);
+      min-block-size: 0;
+      font-size: var(--fit-icon);
+    }
+    .tile .icon::before {
+      content: "";
+      position: absolute;
+      z-index: 0;
+      inset: 0;
+      border-radius: min(var(--tile-radius), 10px);
+      background: var(--plate-color);
+    }
+    .tile .icon .icon-art { position: relative; z-index: 2; }
+    .tile .icon[data-plate="off"]::before { display: none; }
+    .tile .shortcut-face:is([data-cover="image"], [data-cover="color"], [data-cover="waves"]) .icon {
+      --plate-color: rgb(15 17 25 / .62);
+      color: #fff;
+    }
+    .tile .icon[data-look="raised"] .icon-art {
+      filter: drop-shadow(0 -1px 0 rgb(255 255 255 / .23))
+        drop-shadow(0 2px 0 rgb(0 0 0 / .68)) drop-shadow(0 5px 3px rgb(0 0 0 / .62));
+    }
+    .tile .icon[data-look="cutout"] .icon-art {
+      filter: brightness(.54) drop-shadow(0 -1px 1px rgb(0 0 0 / .85)) drop-shadow(0 1px 0 rgb(255 255 255 / .56));
+    }
+    .tile .icon[data-ink-mask]::after {
+      position: absolute;
+      z-index: 1;
+      inset: 0;
+      pointer-events: none;
+      mask: var(--ink-shape) center / var(--fit-icon) var(--fit-icon) no-repeat;
+    }
+    .tile .icon[data-look="raised"][data-ink-mask]::after {
+      content: "";
+      background: color-mix(in srgb, currentColor 52%, #14111c);
+      transform: translateY(2px);
+    }
+    .tile .icon[data-look="cutout"][data-plate="on"][data-ink-mask]::before {
+      background: color-mix(in srgb, var(--plate-color) 77%, var(--accent));
+      box-shadow: inset 0 1px 0 rgb(255 255 255 / .38), inset 0 -1px 0 rgb(0 0 0 / .57);
+      mask-image: linear-gradient(#000, #000), var(--ink-shape);
+      mask-size: 100% 100%, var(--fit-icon) var(--fit-icon);
+      mask-position: center;
+      mask-repeat: no-repeat;
+      mask-composite: exclude;
+    }
+    .shortcut-face[data-aperture] .icon .icon-art { opacity: 0; }
+    .tile .cutout-bevel {
+      --bevel-offset: clamp(1px, calc(var(--fit-icon) * .04), 2px);
+      --bevel-shadow: rgb(0 0 0 / .78);
+      --bevel-light: rgb(255 255 255 / .53);
+      display: none;
+      position: absolute;
+      z-index: 2;
+      inset: 0;
+      pointer-events: none;
+    }
+    .shortcut-face[data-aperture] .cutout-bevel { display: block; }
+    .tile .cutout-bevel::before, .tile .cutout-bevel::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      mask-image: var(--ink-shape), var(--ink-shape);
+      mask-size: var(--fit-icon) var(--fit-icon);
+      mask-repeat: no-repeat;
+      mask-composite: subtract;
+    }
+    .tile .cutout-bevel::before {
+      background: var(--bevel-shadow);
+      mask-position: center, calc(50% + var(--bevel-offset) / 2) calc(50% + var(--bevel-offset));
+    }
+    .tile .cutout-bevel::after {
+      background: var(--bevel-light);
+      mask-position: center, calc(50% - var(--bevel-offset) / 2) calc(50% - var(--bevel-offset));
+    }
+    .tile:is(:hover, :has(> :is(.effect-preview, :focus-visible))) > [data-hover="book"] .cutout-bevel {
+      --bevel-offset: clamp(1.5px, calc(var(--fit-icon) * .085), 4px);
+      --bevel-shadow: rgb(0 0 0 / .96);
+      --bevel-light: rgb(255 255 255 / .82);
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .tile .cutout-bevel::before, .tile .cutout-bevel::after {
+        transition: background-color var(--tile-fade-ms) var(--tile-fade-curve),
+          mask-position var(--tile-move-ms) var(--tile-move-curve);
+      }
+      .shortcut-face[data-hover="book"] .icon { isolation: auto; transform-style: preserve-3d; }
+      .shortcut-face[data-hover="book"] .icon[data-look="raised"] .icon-art { transform: translateZ(6px); }
+      .shortcut-face[data-hover="book"] .icon[data-look="raised"][data-ink-mask]::after {
+        transform: translateY(2px) translateZ(3px);
+      }
+      .shortcut-face[data-hover="book"] .icon[data-look="cutout"][data-plate="on"][data-ink-mask]::before {
+        transform: translateZ(2px);
+      }
+      .tile .shortcut-face[data-book-aperture] .icon[data-ink-mask]::after {
+        content: "";
+        background: linear-gradient(154deg, rgb(0 0 0 / .60), transparent 44% 65%, rgb(255 255 255 / .36));
+      }
+      .tile:not(:hover, :has(> .effect-preview)) .shortcut-face[data-book-aperture][data-translucent-tile]
+        .icon[data-ink-mask]::after { background-color: var(--book-backing); }
+    }
+    .tile .shortcut-face[data-hide-label] {
+      align-content: var(--card-content-align, center);
+      --fit-icon: min(var(--icon-size), calc(var(--tile-size) - 38px), max(14px, calc(var(--tile-height) - 36px)));
+    }
+    .tile .shortcut-face[data-hide-label] .icon { justify-self: var(--card-icon-align, center); }
+    .tile .shortcut-face[data-hide-label] .label {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      clip-path: inset(50%);
+    }
+    .tile .label {
+      justify-self: var(--card-label-align, var(--tile-label-align));
+      max-inline-size: 100%;
+      padding-inline: calc(var(--shortcut-label-outline-width, 0px) / 2);
+      -webkit-text-stroke: var(--shortcut-label-outline-width, 0px) var(--shortcut-label-outline-color, transparent);
+      paint-order: stroke fill;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #status:empty { display: none; }
+    #status:not(:empty) { color: var(--page-muted); }
+  </style>
+  <script src="i18n.js" blocking="render"></script>
+  <script src="first-frame.js" data-first-frame blocking="render"></script>
+  <script defer src="icons.js"></script>
+  <script defer src="newtab.js"></script>
+</head>
+<body>
+  <div id="background-frame" aria-hidden="true"><div id="backdrop"></div></div>
+  <main id="page" class="awaiting-frame" tabindex="-1" data-brand data-brand-corner="top-left">
+    <header class="nav corner-brand">
+      <p class="brand">Новая вкладка</p>
+    </header>
+    <section class="workspace" aria-label="Новая вкладка">
+      <header class="page-heading" data-component="heading">
+        <h1 class="heading-title"><span id="heading-icon" class="icon" aria-hidden="true" hidden></span><span id="title">Быстрый доступ</span></h1>
+        <p class="lead">Ваши сайты в одном месте</p>
+      </header>
+      <form class="search" role="search" data-component="search" hidden>
+        <input type="search" name="query" placeholder="Поиск в интернете" aria-label="Поисковый запрос"
+          role="combobox" aria-autocomplete="list" aria-controls="search-suggestions" aria-expanded="false" autocomplete="off" required>
+        <button type="submit" aria-label="Найти">
+          <span id="search-icon" class="icon" aria-hidden="true"></span><span id="search-label" hidden>Найти</span>
+        </button>
+        <ul id="search-suggestions" role="listbox" aria-label="Недавние запросы и подсказки" hidden></ul>
+      </form>
+      <div id="dashboard" data-component="rows" aria-busy="true"></div>
+      <p id="status" role="status"></p>
+    </section>
+  </main>
+  <p id="settings-status" role="alert"></p>
+  <noscript>Для загрузки ярлыков необходим JavaScript.</noscript>
+
+  <template id="group-template">
+    <section class="group">
+      <header class="section-head"><h2></h2></header>
+      <div class="shortcut-rows"></div>
+      <p class="empty">В этой группе пока нет ярлыков.</p>
+    </section>
+  </template>
+  <template id="tile-template">
+    <li class="tile">
+      <a class="shortcut-face" draggable="false">
+        <span class="shortcut-glass" aria-hidden="true"></span><span class="icon" aria-hidden="true"></span><span class="label"></span>
+      </a>
+    </li>
+  </template>
+
+  <template id="settings-template">
+    <dialog id="settings" class="sheet" aria-labelledby="settings-title">
+      <header class="sheet-head">
+        <div>
+          <p class="eyebrow">Новая вкладка</p>
+          <h2 id="settings-title">Настройки</h2>
+        </div>
+        <div class="sheet-head-actions">
+          <a class="privacy-link" href="privacy.html" target="_blank" rel="noopener">Политика приватности</a>
+          <button type="button" data-close aria-label="Закрыть настройки" autofocus>×</button>
+        </div>
+      </header>
+      <nav class="sections" aria-label="Разделы настроек">
+        <button type="button" data-panel="shortcuts" aria-controls="shortcuts-panel" aria-pressed="true">Ярлыки</button>
+        <button type="button" data-panel="layout" aria-controls="layout-panel" aria-pressed="false">Раскладка</button>
+        <button type="button" data-panel="page" aria-controls="page-panel" aria-pressed="false">Страница</button>
+        <button type="button" data-panel="appearance" aria-controls="appearance-panel" aria-pressed="false">Цвета</button>
+        <button type="button" data-panel="wallpaper" aria-controls="wallpaper-panel" aria-pressed="false">Фон</button>
+      </nav>
+      <div class="sheet-content">
+        <section id="shortcuts-panel">
+          <div class="actions panel-head">
+            <h3>Группы и порядок</h3>
+            <div class="actions">
+              <button type="button" id="change-rows">Ряды: 1</button>
+              <button type="button" id="add-group">+ Группа</button>
+            </div>
+          </div>
+          <p class="hint">Внутри ряда порядок сверху вниз задаёт порядок слева направо. Стрелки меняют место внутри ряда; за ⠿ можно перенести ярлык в другой ряд или группу.</p>
+          <p id="reorder-error" class="error" role="alert"></p>
+          <div id="settings-groups"></div>
+        </section>
+        <section id="layout-panel" hidden>
+          <h3>Ряды и геометрия</h3>
+          <form method="dialog" id="layout-form">
+            <fieldset>
+              <div class="layout-controls">
+                <div class="fields">
+                  <label class="slider"><span>Рядов в каждой группе <output data-value="rows"></output></span>
+                    <input name="rows" type="range" min="1" max="6"></label>
+                  <label class="slider"><span>Ширина плитки <output data-value="tileSize" data-unit="px"></output></span>
+                    <input name="tileSize" type="range" min="80" max="320"></label>
+                  <label class="slider"><span>Высота плитки <output data-value="tileHeight" data-unit="px"></output></span>
+                    <input name="tileHeight" type="range" min="80" max="240"></label>
+                  <label class="slider"><span>Размер иконки <output data-value="iconSize" data-unit="px"></output></span>
+                    <input name="iconSize" type="range" min="14" max="72"></label>
+                  <label class="slider"><span>Зазоры <output data-value="gap" data-unit="px"></output></span>
+                    <input name="gap" type="range" min="0" max="48"></label>
+                  <label class="slider"><span>Отступ от края <output data-value="inset" data-unit="px"></output></span>
+                    <input name="inset" type="range" min="8" max="80"></label>
+                  <label>Иконка по горизонтали
+                    <select name="iconAlign"><option value="start">Слева</option><option value="center">По центру</option><option value="end">Справа</option></select>
+                  </label>
+                  <label>Текст по горизонтали
+                    <select name="labelAlign"><option value="start">Слева</option><option value="center">По центру</option><option value="end">Справа</option></select>
+                  </label>
+                  <label>Содержимое по вертикали
+                    <select name="contentAlign">
+                      <option value="space-between">По краям</option><option value="start">Сверху</option>
+                      <option value="center">По центру</option><option value="end">Снизу</option>
+                    </select>
+                  </label>
+                  <label>Эффект иконок
+                    <select name="iconEffect">
+                      <option value="flat">Плоская</option><option value="cutout">Вырез</option><option value="raised">Объём</option>
+                    </select>
+                  </label>
+                  <label class="check"><input type="checkbox" name="iconPlate"> Подложка под иконками</label>
+                  <label class="check"><input type="checkbox" name="shortcutOutline"> Обводка ярлыков</label>
+                  <label id="shortcut-outline-settings" class="slider">
+                    <span>Толщина обводки <output data-value="shortcutOutlineWidth" data-unit="px"></output></span>
+                    <input name="shortcutOutlineWidth" type="range" min="0" max="8" step="1">
+                  </label>
+                  <label class="check"><input type="checkbox" name="shortcutLabelOutline"> Обводка текста ярлыков</label>
+                  <div id="shortcut-label-outline-settings" class="fields" hidden>
+                    <label>Цвет обводки текста <input name="shortcutLabelOutlineColor" type="color"></label>
+                    <label class="slider">
+                      <span>Толщина обводки текста <output data-value="shortcutLabelOutlineWidth" data-unit="px"></output></span>
+                      <input name="shortcutLabelOutlineWidth" type="range" min="0.5" max="4" step="0.5">
+                    </label>
+                  </div>
+                  <label class="check"><input type="checkbox" name="shortcutHighlight"> Подсветка ярлыков при наведении</label>
+                  <label class="slider"><span>Непрозрачность плиток <output data-value="shortcutOpacity" data-unit="%"></output></span>
+                    <input name="shortcutOpacity" type="range" min="0" max="100">
+                  </label>
+                  <label class="slider"><span>Размытие за плитками <output data-value="shortcutBlur" data-unit="px"></output></span>
+                    <input name="shortcutBlur" type="range" min="0" max="32">
+                  </label>
+                </div>
+                <aside class="layout-preview">
+                  <p class="eyebrow">Пример плитки</p>
+                  <div class="tile" id="layout-example">
+                    <button class="shortcut-face" type="button" tabindex="-1" aria-hidden="true">
+                      <span class="shortcut-glass" aria-hidden="true"></span>
+                      <span class="icon" aria-hidden="true"></span><span class="label"></span>
+                    </button>
+                  </div>
+                </aside>
+              </div>
+              <small>Если уменьшить число рядов, ярлыки из скрытых рядов временно окажутся в последнем видимом.</small>
+              <p class="error" role="alert"></p>
+              <div class="actions">
+                <button class="primary" value="save">Применить раскладку</button>
+                <button type="button" id="reset-layout">По умолчанию</button>
+              </div>
+            </fieldset>
+          </form>
+        </section>
+        <section id="page-panel" hidden>
+          <h3>Содержимое новой вкладки</h3>
+          <form method="dialog" id="page-form">
+            <fieldset>
+              <div class="page-settings">
+                <div class="page-controls">
+                  <div class="setting-card">
+                    <h4>Текст</h4>
+                    <label class="check"><input type="checkbox" name="showBrand"> Метка «Новая вкладка»</label>
+                    <div id="brand-position-settings" class="editor-section">
+                      <label>Угол для метки
+                        <select name="brandCorner">
+                          <option value="top-left">Верхний левый</option>
+                          <option value="top-right">Верхний правый</option>
+                          <option value="bottom-left">Нижний левый</option>
+                          <option value="bottom-right">Нижний правый</option>
+                        </select>
+                      </label>
+                      <div class="fields">
+                        <label class="slider">
+                          <span>Отступ по горизонтали <output data-value="brandInsetX" data-unit="px"></output></span>
+                          <input name="brandInsetX" type="range" min="0" max="80">
+                        </label>
+                        <label class="slider">
+                          <span>Отступ по вертикали <output data-value="brandInsetY" data-unit="px"></output></span>
+                          <input name="brandInsetY" type="range" min="0" max="80">
+                        </label>
+                      </div>
+                    </div>
+                    <label class="check"><input type="checkbox" name="showTitle"> Показывать заголовок</label>
+                    <div id="title-settings" class="fields">
+                      <label>Заголовок <input name="title" type="text" maxlength="80"></label>
+                      <label>Иконка рядом
+                        <select name="titleIcon">
+                          <option value="none">Без иконки</option><option value="star">Звезда</option>
+                          <option value="globe">Глобус</option><option value="folder">Папка</option>
+                          <option value="book">Книга</option><option value="music">Музыка</option>
+                          <option value="code">Код</option><option value="calendar">Календарь</option>
+                        </select>
+                      </label>
+                    </div>
+                    <label class="check"><input type="checkbox" name="showSubtitle"> Показывать подзаголовок</label>
+                    <label id="subtitle-settings">Подзаголовок <input name="subtitle" type="text" maxlength="120"></label>
+                  </div>
+                  <div class="setting-card">
+                    <h4>Расположение</h4>
+                    <label>Режим размещения
+                      <select name="layoutMode">
+                        <option value="flow">По порядку</option>
+                        <option value="free">Свободное перетаскивание</option>
+                        <option value="grid">Перетаскивание по сетке</option>
+                      </select>
+                    </label>
+                    <div class="fields">
+                      <label data-flow-only>Положение на странице
+                        <select name="placement">
+                          <option value="top">Сверху</option><option value="center">По центру</option><option value="bottom">Снизу</option>
+                        </select>
+                      </label>
+                      <label>Выравнивание текста
+                        <select name="textAlign">
+                          <option value="start">Слева</option><option value="center">По центру</option><option value="end">Справа</option>
+                        </select>
+                      </label>
+                      <label>Выравнивание рядов
+                        <select name="rowsAlign">
+                          <option value="start">Слева</option><option value="center">По центру</option><option value="end">Справа</option>
+                        </select>
+                      </label>
+                    </div>
+                    <label class="check" data-flow-only><input type="checkbox" name="rowsFirst"> Ряды над текстом</label>
+                  </div>
+                  <div class="setting-card">
+                    <h4>Поиск</h4>
+                    <label class="check"><input type="checkbox" name="showSearch"> Добавить поисковую строку</label>
+                    <div id="search-settings">
+                      <label class="slider">
+                        <span>Длина поля <output data-value="searchWidth" data-unit="px"></output></span>
+                        <input name="searchWidth" type="range" min="180" max="840" step="10">
+                      </label>
+                      <label>Обводка поля
+                        <select name="searchOutline">
+                          <option value="theme">По теме</option>
+                          <option value="custom">Свой цвет и толщина</option>
+                          <option value="off">Без обводки</option>
+                        </select>
+                      </label>
+                      <div id="search-outline-settings" class="fields" hidden>
+                        <label>Цвет обводки <input name="searchOutlineColor" type="color"></label>
+                        <label class="slider">
+                          <span>Толщина <output data-value="searchOutlineWidth" data-unit="px"></output></span>
+                          <input name="searchOutlineWidth" type="range" min="1" max="4" step="1">
+                        </label>
+                      </div>
+                      <label class="check"><input type="checkbox" name="searchHistory"> Сохранять и показывать недавние запросы</label>
+                      <div class="actions">
+                        <button id="clear-search-history" type="button">Очистить запросы</button>
+                      </div>
+                      <p id="search-history-status" class="hint" role="status"></p>
+                      <label>Подсказки из интернета
+                        <select name="searchSuggestions">
+                          <option value="off">Выключены</option>
+                          <option value="google">Google</option>
+                          <option value="duckduckgo">DuckDuckGo</option>
+                          <option value="bing">Bing</option>
+                          <option value="yandex">Яндекс</option>
+                        </select>
+                      </label>
+                      <small>При вводе текст отправляется выбранному поставщику подсказок. Поиск выполняет поисковик Firefox.</small>
+                      <label>Иконка слева от поиска
+                        <select name="searchIcon">
+                          <option value="none">Без иконки</option>
+                          <option value="firefox">Firefox — оригинал</option>
+                          <option value="styled">Firefox — стилизованная</option>
+                          <option value="extension">Minimalist Tab</option>
+                          <option value="custom">Своя иконка</option>
+                        </select>
+                      </label>
+                      <div id="search-custom-settings" class="editor-section" hidden>
+                        <label>Файл иконки
+                          <input name="searchArtFile" type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/svg+xml,image/x-icon,.ico">
+                        </label>
+                        <div class="import-row">
+                          <label>Или прямая ссылка <input name="searchArtUrl" type="text" inputmode="url" maxlength="2048" placeholder="https://example.org/icon.svg"></label>
+                          <button type="button" id="download-search-art">Загрузить</button>
+                        </div>
+                      </div>
+                      <label data-flow-only>Положение поиска
+                        <select name="searchPosition">
+                          <option value="top">Первым на странице</option>
+                          <option value="after-heading">Под текстом</option>
+                          <option value="after-rows">Под рядами</option>
+                        </select>
+                      </label>
+                    </div>
+                    <small>Без интернет-подсказок текст отправляется только после подтверждения поиска.</small>
+                  </div>
+                  <div class="setting-card">
+                    <h4>Вкладка Firefox</h4>
+                    <label class="check"><input type="checkbox" name="showTabTitle"> Показывать название вкладки</label>
+                    <label id="tab-title-settings">Название вкладки <input name="tabTitle" type="text" maxlength="80" placeholder="Новая вкладка"></label>
+                    <label>Значок вкладки
+                      <select name="tabIcon">
+                        <option value="none">Без иконки</option>
+                        <option value="firefox">Firefox — оригинал</option>
+                        <option value="styled">Firefox — стилизованная</option>
+                        <option value="extension">Minimalist Tab</option>
+                        <option value="custom">Своя иконка</option>
+                      </select>
+                    </label>
+                    <div id="tab-custom-settings" class="editor-section" hidden>
+                      <label>Файл иконки
+                        <input name="tabArtFile" type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/svg+xml,image/x-icon,.ico">
+                      </label>
+                      <div class="import-row">
+                        <label>Или прямая ссылка <input name="tabArtUrl" type="text" inputmode="url" maxlength="2048" placeholder="https://example.org/icon.svg"></label>
+                        <button type="button" id="download-tab-art">Загрузить</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <aside class="page-preview">
+                  <div class="tab-model"><span id="model-tab-icon" class="icon" aria-hidden="true"></span><span id="model-tab-title"></span></div>
+                  <p class="eyebrow">Расположение</p>
+                  <p id="layout-drag-hint" class="hint" hidden>Перетаскивайте блоки. С клавиатуры выберите блок клавишей Tab и перемещайте стрелками.</p>
+                  <div id="page-model" class="page-model">
+                    <div id="model-brand" class="corner-brand" aria-hidden="true">Новая вкладка</div>
+                    <div id="model-workspace">
+                      <div id="model-heading" data-component="heading" aria-label="Блок текста">
+                        <div id="model-title-row"><span id="model-title-icon" class="icon"></span><b id="model-title"></b></div>
+                        <small id="model-subtitle"></small>
+                      </div>
+                      <div id="model-search" data-component="search" aria-label="Блок поиска"><span id="model-search-icon" class="icon" aria-hidden="true"></span><span>Поиск</span></div>
+                      <div id="model-rows" data-component="rows" aria-label="Блок ярлыков">
+                        <small id="model-group-title"></small>
+                        <div class="model-tiles"><i></i><i></i><i></i></div>
+                      </div>
+                    </div>
+                  </div>
+                  <button type="button" id="reset-positions" hidden>Сбросить позиции</button>
+                </aside>
+              </div>
+              <footer class="page-footer">
+                <p class="error" role="alert"></p>
+                <div class="actions">
+                  <button class="primary" value="save">Применить страницу</button>
+                  <button type="button" id="reset-page">По умолчанию</button>
+                </div>
+              </footer>
+            </fieldset>
+          </form>
+        </section>
+        <section id="appearance-panel" hidden>
+          <h3>Палитра</h3>
+          <form method="dialog" id="appearance-form">
+            <fieldset>
+              <div class="setting-card">
+                <div class="actions">
+                  <button type="button" id="hyprland-sync" aria-pressed="false">Следовать теме Hyprland</button>
+                  <button type="button" id="hyprland-retry" hidden>Переподключить</button>
+                </div>
+                <small id="hyprland-status" role="status"></small>
+              </div>
+              <div class="fields">
+                <label>Цвет фона <input name="background" type="color"></label>
+                <label>Цвет плиток <input name="surface" type="color"></label>
+                <label>Текст <input name="text" type="color"></label>
+                <label>Акцент <input name="accent" type="color"></label>
+              </div>
+              <div class="setting-card">
+                <label class="check"><input type="checkbox" name="tintTabBar"> Красить панель вкладок в Minimalist Tab</label>
+                <small>Цвет берётся из палитры. Режим работает с системной темой Firefox и не заменяет тему другого дополнения.</small>
+              </div>
+              <label>Импорт палитры Dux / Matugen
+                <input type="file" id="palette-file" accept=".json,application/json">
+                <small>Например, <code>~/.cache/dms/dms-colors.json</code>.</small>
+              </label>
+              <p class="error" role="alert"></p>
+              <div class="actions">
+                <button class="primary" value="save">Применить оформление</button>
+                <button type="button" id="reset-appearance">По умолчанию</button>
+              </div>
+            </fieldset>
+          </form>
+          <div class="setting-card tab-bar-rule">
+            <h4>Adaptive Tab Bar Colour</h4>
+            <small>Добавьте в список правил дополнения адрес и выберите «Указать цвет». Эти значения нужно перенести вручную.</small>
+            <label>Адрес новой вкладки <input id="tab-bar-url" type="text" readonly></label>
+            <label>Текущий цвет фона из палитры <input id="tab-bar-colour" type="text" readonly></label>
+            <div class="actions">
+              <button type="button" data-copy-tab-bar="tab-bar-url">Копировать адрес</button>
+              <button type="button" data-copy-tab-bar="tab-bar-colour">Копировать цвет</button>
+            </div>
+            <p id="tab-bar-copy-status" class="hint" role="status"></p>
+          </div>
+        </section>
+        <section id="wallpaper-panel" hidden>
+          <h3>Фон новой вкладки</h3>
+          <form method="dialog" id="background-style-form" class="setting-card">
+            <fieldset>
+              <div class="fields">
+                <label class="slider"><span>Непрозрачность фона <output data-value="backgroundOpacity" data-unit="%"></output></span>
+                  <input name="backgroundOpacity" type="range" min="0" max="100">
+                </label>
+                <label class="slider"><span>Размытие фона вкладки <output data-value="backgroundBlur" data-unit="px"></output></span>
+                  <input name="backgroundBlur" type="range" min="0" max="40">
+                </label>
+              </div>
+              <small>Чтобы просвечивал рабочий стол, само окно Firefox должно поддерживать прозрачность. Размытие рабочего стола задаёт композитор.</small>
+              <p class="error" role="alert"></p>
+              <div class="actions"><button class="primary" value="save">Применить прозрачность и размытие</button></div>
+            </fieldset>
+          </form>
+          <div class="wallpaper-card">
+            <img id="wallpaper-preview" alt="" hidden>
+            <div><p id="wallpaper-title"></p><small id="wallpaper-kind"></small></div>
+            <button type="button" id="clear-wallpaper" hidden>Убрать фон</button>
+          </div>
+          <form method="dialog" id="wallpaper-form">
+            <fieldset>
+              <label>Источник
+                <select name="source">
+                  <option value="file">Файл на компьютере</option>
+                  <option value="url">Прямая ссылка</option>
+                  <option value="matrix">cmatrix — цифровой дождь</option>
+                  <option value="aquarium">Asciiquarium — ASCII-аквариум</option>
+                </select>
+              </label>
+              <label id="wallpaper-file-field">Фото или видео
+                <input type="file" name="file" accept="image/jpeg,image/png,image/webp,image/avif,video/mp4,video/webm,video/ogg,.jpg,.jpeg,.png,.webp,.avif,.mp4,.webm,.ogv" required>
+              </label>
+              <label id="wallpaper-url-field" hidden>Адрес файла
+                <input type="url" name="url" placeholder="https://example.org/photo.webp" maxlength="2048" disabled>
+              </label>
+              <small id="wallpaper-media-hint">JPEG, PNG, WebP, AVIF, MP4, WebM или Ogg — до 64 МБ. Файл по ссылке скачивается один раз и сохраняется в Firefox.</small>
+              <small id="wallpaper-animation-hint" hidden>Анимация использует цвет акцента и останавливается в скрытой вкладке.</small>
+              <p class="error" role="alert"></p>
+              <p id="wallpaper-progress" class="hint" role="status"></p>
+              <div class="actions"><button class="primary" value="save">Установить фон</button></div>
+            </fieldset>
+          </form>
+        </section>
+      </div>
+    </dialog>
+
+    <dialog id="link-dialog" class="edit-dialog shortcut-editor" aria-labelledby="link-title">
+      <header class="editor-head">
+        <div>
+          <p class="eyebrow">Карточка сайта</p>
+          <h2 id="link-title">Ярлык</h2>
+        </div>
+        <button type="button" data-close aria-label="Закрыть редактор ярлыка">×</button>
+      </header>
+      <form method="dialog">
+        <fieldset>
+          <div class="editor-body">
+            <aside class="preview-box">
+              <p class="eyebrow">Предпросмотр</p>
+              <div class="tile">
+                <button type="button" class="shortcut-face" id="shortcut-preview" aria-label="Предпросмотр ярлыка">
+                  <span class="shortcut-glass" aria-hidden="true"></span>
+                  <span class="icon" id="icon-preview" aria-hidden="true"></span><span class="label"></span>
+                </button>
+              </div>
+              <button type="button" id="play-preview">Показать эффект</button>
+              <small>Изменения сохранятся после нажатия «Сохранить».</small>
+            </aside>
+            <div class="editor-controls">
+              <nav class="sections editor-tabs" aria-label="Разделы редактора">
+                <button type="button" data-editor="general" aria-pressed="true" aria-controls="editor-general">Основное</button>
+                <button type="button" data-editor="art" aria-pressed="false" aria-controls="editor-art">Вид</button>
+                <button type="button" data-editor="position" aria-pressed="false" aria-controls="editor-position">Позиция</button>
+                <button type="button" data-editor="motion" aria-pressed="false" aria-controls="editor-motion">Наведение</button>
+              </nav>
+              <section id="editor-general" class="editor-section">
+                <label>Название <input name="label" required maxlength="60" autofocus></label>
+                <label>Адрес <input name="url" required maxlength="2048" placeholder="https://example.org"></label>
+                <div class="fields">
+                  <label>Группа <select name="groupId"></select></label>
+                  <label>Ряд в группе <select name="row"></select></label>
+                </div>
+                <label class="check"><input type="checkbox" name="hideLabel"> Показывать только иконку</label>
+              </section>
+              <section id="editor-art" class="editor-section" hidden>
+                <label>Иконка
+                  <select name="iconKind">
+                    <option value="initial">Первая буква названия</option>
+                    <option value="globe">Сайт</option>
+                    <option value="github">GitHub</option>
+                    <option value="book">Книга</option>
+                    <option value="mail">Почта</option>
+                    <option value="music">Музыка</option>
+                    <option value="video">Видео</option>
+                    <option value="code">Код</option>
+                    <option value="star">Звезда</option>
+                    <option value="folder">Папка</option>
+                    <option value="search">Поиск</option>
+                    <option value="calendar">Календарь</option>
+                    <option value="games">Игры</option>
+                    <option value="chat">Чат</option>
+                    <option value="tasks">Задачи</option>
+                    <option value="glyph">Свой символ или эмодзи</option>
+                    <option value="image">Своё изображение</option>
+                    <option value="site" hidden>Значок с сайта</option>
+                  </select>
+                </label>
+                <div id="icon-gallery" class="icon-gallery" aria-label="Встроенные иконки"></div>
+                <div class="actions"><button type="button" id="use-site-icon">Взять значок с сайта</button></div>
+                <label id="glyph-field" hidden>Символ <input name="glyph" maxlength="16" placeholder="✦"></label>
+                <div id="image-field" class="editor-section" hidden>
+                  <label>Файл иконки
+                    <input name="iconFile" type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/svg+xml,image/x-icon,.ico">
+                    <small>PNG, JPEG, WebP, AVIF, SVG или ICO, до 5 МБ.</small>
+                  </label>
+                  <div class="import-row">
+                    <label>Или прямая ссылка <input name="iconUrl" type="text" inputmode="url" maxlength="2048" placeholder="https://example.org/icon.svg"></label>
+                    <button type="button" id="download-shortcut-icon">Загрузить</button>
+                  </div>
+                </div>
+                <div class="fields">
+                  <label class="check"><input type="checkbox" name="customIconColor"> Свой цвет иконки</label>
+                  <label id="icon-color-field" hidden>Цвет иконки <input name="iconColor" type="color"></label>
+                </div>
+                <label id="icon-tint-field" class="check" hidden>
+                  <input type="checkbox" name="tintIcon"> Окрашивать загруженный значок по его прозрачности
+                </label>
+                <label class="check"><input type="checkbox" name="customIconSize"> Свой размер иконки</label>
+                <label id="icon-size-field" class="slider" hidden>
+                  <span>Размер иконки <output data-value="iconSize" data-unit="px"></output></span>
+                  <input name="iconSize" type="range" min="14" max="72">
+                </label>
+                <div class="fields">
+                  <label>Подложка иконки
+                    <select name="iconPlate">
+                      <option value="">Из раскладки</option><option value="on">Показывать</option><option value="off">Скрыть</option>
+                    </select>
+                  </label>
+                  <label>Эффект иконки
+                    <select name="iconEffect">
+                      <option value="">Из раскладки</option><option value="flat">Плоская</option>
+                      <option value="cutout">Вырез</option><option value="raised">Объём</option>
+                    </select>
+                  </label>
+                </div>
+                <label>Обводка текста
+                  <select name="shortcutLabelOutline">
+                    <option value="">Из раскладки</option>
+                    <option value="on">Свои цвет и толщина</option>
+                    <option value="off">Выключить</option>
+                  </select>
+                </label>
+                <div id="link-label-outline-settings" class="fields" hidden>
+                  <label>Цвет обводки текста <input name="shortcutLabelOutlineColor" type="color"></label>
+                  <label class="slider">
+                    <span>Толщина обводки текста <output data-value="shortcutLabelOutlineWidth" data-unit="px"></output></span>
+                    <input name="shortcutLabelOutlineWidth" type="range" min="0.5" max="4" step="0.5">
+                  </label>
+                </div>
+                <label>Обложка
+                  <select name="coverKind">
+                    <option value="theme">Из палитры темы</option>
+                     <option value="color">Свой цвет</option>
+                     <option value="image">Из файла</option>
+                     <option value="waves">Абстрактные волны</option>
+                  </select>
+                </label>
+                <label id="cover-color-field" hidden>Основной цвет обложки <input name="coverColor" type="color"></label>
+                <div id="cover-wave-fields" class="editor-section" hidden>
+                  <label>Сохранённый пресет волн
+                    <select name="wavePresetId"></select>
+                  </label>
+                  <div class="actions">
+                    <button type="button" id="apply-wave-preset" disabled>Применить пресет</button>
+                    <button type="button" id="delete-wave-preset" disabled>Удалить пресет</button>
+                  </div>
+                  <label>Рисунок волн
+                    <select name="waveStyle">
+                      <option value="dots">Точки</option>
+                      <option value="lines">Непрерывные линии</option>
+                      <option value="filled">Заполненные волны</option>
+                    </select>
+                  </label>
+                  <label class="check"><input name="waveMotion" type="checkbox"> Оживить волны</label>
+                  <label>Цвет волн <input name="waveColor" type="color" value="#50ccff"></label>
+                   <label class="slider"><span>Высота волн <output data-value="waveAmplitude" data-unit="%"></output></span>
+                     <input name="waveAmplitude" type="range" min="10" max="100" value="58">
+                   </label>
+                   <label class="slider"><span>Изгиб волн <output data-value="waveBend" data-unit="%"></output></span>
+                     <input name="waveBend" type="range" min="0" max="100" value="50">
+                   </label>
+                   <label class="slider"><span><span id="wave-density-label">Плотность точек</span> <output data-value="waveDensity" data-unit="%"></output></span>
+                     <input name="waveDensity" type="range" min="20" max="100" value="65">
+                   </label>
+                   <label id="wave-dot-size-field" class="slider">
+                     <span>Размер точек <output data-value="waveDotSize" data-unit="%"></output></span>
+                     <input name="waveDotSize" type="range" min="25" max="250" step="5" value="100">
+                   </label>
+                   <label id="wave-line-width-field" class="slider" hidden>
+                     <span>Толщина волн <output data-value="waveLineWidth" data-unit="%"></output></span>
+                     <input name="waveLineWidth" type="range" min="25" max="250" step="5" value="100">
+                   </label>
+                   <div class="actions"><button type="button" id="regenerate-waves">Сгенерировать заново</button></div>
+                   <div class="import-row">
+                     <label>Название пресета <input name="wavePresetName" maxlength="60" placeholder="Например, Северное сияние"></label>
+                     <button type="button" id="save-wave-preset">Сохранить пресет</button>
+                   </div>
+                   <p id="wave-preset-status" class="hint" role="status"></p>
+                </div>
+                <div id="cover-image-fields" hidden>
+                  <label>Файл обложки
+                    <input name="coverFile" type="file" accept="image/png,image/jpeg,image/webp,image/avif">
+                    <small>PNG, JPEG, WebP или AVIF, до 12 МБ.</small>
+                  </label>
+                  <div class="import-row">
+                    <label>Или прямая ссылка <input name="coverUrl" type="text" inputmode="url" maxlength="2048" placeholder="https://example.org/cover.webp"></label>
+                    <button type="button" id="download-shortcut-cover">Загрузить</button>
+                  </div>
+                  <label class="slider"><span>Затемнение <output data-value="coverShade" data-unit="%"></output></span>
+                    <input name="coverShade" type="range" min="0" max="85"></label>
+                  <label class="slider"><span>Положение по вертикали <output data-value="coverPosition" data-unit="%"></output></span>
+                    <input name="coverPosition" type="range" min="0" max="100"></label>
+                </div>
+                <label class="check"><input type="checkbox" name="customMaterial"> Своя прозрачность и размытие</label>
+                <div id="custom-material-fields" class="fields" hidden>
+                  <label class="slider"><span>Непрозрачность плитки <output data-value="shortcutOpacity" data-unit="%"></output></span>
+                    <input name="shortcutOpacity" type="range" min="0" max="100">
+                  </label>
+                  <label class="slider"><span>Размытие за плиткой <output data-value="shortcutBlur" data-unit="px"></output></span>
+                    <input name="shortcutBlur" type="range" min="0" max="32">
+                  </label>
+                </div>
+              </section>
+              <section id="editor-position" class="editor-section" hidden>
+                <div class="fields">
+                  <label>Иконка по горизонтали
+                    <select name="iconAlign">
+                      <option value="">Из раскладки</option><option value="start">Слева</option>
+                      <option value="center">По центру</option><option value="end">Справа</option>
+                    </select>
+                  </label>
+                  <label>Текст по горизонтали
+                    <select name="labelAlign">
+                      <option value="">Из раскладки</option><option value="start">Слева</option>
+                      <option value="center">По центру</option><option value="end">Справа</option>
+                    </select>
+                  </label>
+                  <label>Содержимое по вертикали
+                    <select name="contentAlign">
+                      <option value="">Из раскладки</option><option value="space-between">По краям</option>
+                      <option value="start">Сверху</option><option value="center">По центру</option><option value="end">Снизу</option>
+                    </select>
+                  </label>
+                </div>
+                <label class="check"><input type="checkbox" name="customTileHeight"> Своя высота плитки</label>
+                <label id="tile-height-field" class="slider" hidden>
+                  <span>Высота плитки <output data-value="tileHeight" data-unit="px"></output></span>
+                  <input name="tileHeight" type="range" min="80" max="240">
+                </label>
+              </section>
+              <section id="editor-motion" class="editor-section" hidden>
+                <label>При наведении
+                  <select name="effect">
+                    <option value="theme">Из темы</option>
+                    <option value="none">Без эффекта</option>
+                    <option value="lift">Подъём</option>
+                    <option value="book">Книга — подъём одного края</option>
+                    <option value="zoom">Увеличение</option>
+                    <option value="glow">Свечение</option>
+                    <option value="tilt">Наклон</option>
+                    <option value="shimmer">Блик</option>
+                  </select>
+                </label>
+                <div id="effect-sliders" class="editor-section" hidden>
+                  <label id="effect-intensity" class="slider"><span>Интенсивность <output data-value="intensity" data-unit="%"></output></span>
+                    <input name="intensity" type="range" min="10" max="100"></label>
+                  <label class="slider"><span>Длительность <output data-value="duration" data-unit="мс"></output></span>
+                    <input name="duration" type="range" min="80" max="650" step="10"></label>
+                </div>
+                <label id="lift-height" class="slider" hidden>
+                  <span>Высота подъёма <output data-value="liftHeight" data-unit="px"></output></span>
+                  <input name="liftHeight" type="range" min="1" max="24">
+                </label>
+                <div id="book-controls" class="editor-section" hidden>
+                  <label>Поднимаемый край
+                    <select name="bookEdge">
+                      <option value="left">Левый</option><option value="right">Правый</option>
+                      <option value="top">Верхний</option><option value="bottom">Нижний</option>
+                    </select>
+                  </label>
+                  <label class="slider"><span>Угол подъёма <output data-value="bookAngle" data-unit="°"></output></span>
+                    <input name="bookAngle" type="range" min="5" max="55"></label>
+                  <label class="check"><input type="checkbox" name="customBookBacking"> Цветная подложка</label>
+                  <label id="book-color-field" hidden>Цвет подложки <input name="bookBacking" type="color"></label>
+                </div>
+              </section>
+            </div>
+          </div>
+          <footer class="editor-footer">
+            <p class="error" role="alert"></p>
+            <div class="actions">
+              <button class="primary" value="save">Сохранить</button>
+              <button type="button" data-close>Отмена</button>
+              <button type="submit" value="delete" formnovalidate class="danger" hidden>Удалить ярлык</button>
+            </div>
+          </footer>
+        </fieldset>
+      </form>
+    </dialog>
+
+    <dialog id="group-dialog" class="edit-dialog" aria-labelledby="group-title">
+      <h2 id="group-title">Группа</h2>
+      <form method="dialog">
+        <fieldset>
+          <label>Название <input name="label" required maxlength="60" autofocus></label>
+          <label class="check"><input type="checkbox" name="hideTitle"> Скрыть название на новой вкладке</label>
+          <p class="error" role="alert"></p>
+          <div class="actions">
+            <button class="primary" value="save">Сохранить</button>
+            <button type="button" data-close>Отмена</button>
+            <button type="submit" value="delete" formnovalidate class="danger" hidden>Удалить группу</button>
+          </div>
+          <small id="group-delete-hint" hidden>Ярлыки переместятся в основную группу.</small>
+        </fieldset>
+      </form>
+    </dialog>
+  </template>
+</body>
+</html>

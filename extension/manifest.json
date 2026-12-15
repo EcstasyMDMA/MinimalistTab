@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "Minimalist Tab",
+  "version": "1.15.1",
+  "description": "__MSG_description__",
+  "default_locale": "en",
+  "icons": { "48": "settings-icon.svg", "96": "settings-icon.svg", "128": "settings-icon.svg" },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "@quiet-newtab.ecstasy",
+      "strict_min_version": "142.0",
+      "data_collection_permissions": { "required": ["none"], "optional": ["searchTerms"] }
+    }
+  },
+  "permissions": ["storage", "theme"],
+  "optional_permissions": ["nativeMessaging", "search"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
+  "background": { "scripts": ["i18n.js", "first-frame.js", "tab-bar.js", "hyprland.js"] },
+  "chrome_url_overrides": { "newtab": "newtab.html" },
+  "action": {
+    "default_title": "__MSG_actionTitle__",
+    "default_icon": { "16": "settings-icon.svg", "32": "settings-icon.svg" }
+  },
+  "options_ui": { "page": "manage.html", "open_in_tab": true },
+  "content_security_policy": {
+    "extension_pages": "default-src 'none'; script-src 'self'; object-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src blob:; connect-src 'self' https: http:; base-uri 'none'; form-action 'none'"
+  }
+}

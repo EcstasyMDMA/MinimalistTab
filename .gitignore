@@ -1,0 +1,9 @@
+/web-ext-artifacts/
+/node_modules/
+/profile/
+__pycache__/
+*.py[cod]
+*.backup*
+*.log
+.env
+.env.*

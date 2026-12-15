@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Privacy policy — Minimalist Tab</title>
+  <link rel="icon" href="settings-icon.svg">
+  <style>
+    :root {
+      color-scheme: light dark;
+      background: Canvas;
+      color: CanvasText;
+      font: 16px/1.6 system-ui, sans-serif;
+    }
+    html:lang(en) article[lang="ru"], html:lang(ru) article[lang="en"] { display: none; }
+    body {
+      max-inline-size: 69ch;
+      margin: 0 auto;
+      padding: clamp(1.4rem, 6vw, 4rem) clamp(1rem, 5vw, 2rem);
+    }
+    header { display: flex; align-items: center; gap: .6rem; }
+    header img { inline-size: 2rem; block-size: 2rem; }
+    h1 { margin-block: .7em .45em; font-size: clamp(1.7rem, 4.5vw, 2.6rem); line-height: 1.15; }
+    h2 { margin-block-start: 1.5rem; font-size: 1.2rem; }
+    ul { padding-inline-start: 1.4rem; }
+    li + li { margin-block-start: .6rem; }
+  </style>
+  <script src="i18n.js"></script>
+  <script src="privacy.js"></script>
+</head>
+<body>
+  <header><img src="settings-icon.svg" alt=""><strong>Minimalist Tab</strong></header>
+  <main>
+    <article lang="en">
+      <h1>Privacy policy</h1>
+      <p>Minimalist Tab has no developer-operated servers, accounts, advertising, or analytics. It stores settings, shortcuts, imported media, and enabled recent-search history in the Firefox profile. The extension does not read Firefox’s general browsing or search history. Recent searches are limited to queries submitted through the add-on’s own search box. They can be cleared or disabled in Settings → Page → Search.</p>
+      <h2>Network requests</h2>
+      <ul>
+        <li>Submitting a search hands the query to Firefox, which opens results using the browser’s selected search engine.</li>
+        <li>Online suggestions are <strong>off by default</strong>. If you select a provider and grant Firefox’s permission for search terms and access to that provider, the add-on sends the text typed into its search box to Google, DuckDuckGo, Microsoft Bing, or Yandex, according to your choice. It omits cookies and the referrer. The provider receives the query and standard connection information and handles it under its own privacy policy. Opening the tab or focusing an empty search box does not send a suggestion request. You can turn suggestions off in settings or revoke the permission in Firefox.</li>
+        <li>When you explicitly import an icon, cover, wallpaper, or site icon from a URL, the extension contacts that site with your permission to retrieve the selected media. Imports are stored locally. The extension does not fetch shortcut destinations in the background just because you opened a new tab.</li>
+      </ul>
+      <p>In a private tab the add-on does not save or show recent searches or ask a suggestion provider for results. A search you submit still goes through Firefox.</p>
+      <p>The optional Linux Hyprland helper reads locally available theme and palette data. It exchanges that data with the extension locally through Firefox Native Messaging and does not transmit it over the internet. It is separate from the extension and is not installed by it.</p>
+    </article>
+    <article lang="ru">
+      <h1>Политика приватности</h1>
+      <p>У Minimalist Tab нет серверов разработчика, аккаунтов, рекламы и аналитики. Настройки, ярлыки, импортированные файлы и недавние запросы сохраняются в профиле Firefox. Расширение не читает общую историю браузера. В недавние попадают только запросы, подтверждённые в строке самого расширения; их можно очистить или отключить в настройках поиска.</p>
+      <p>Подтверждённый запрос запускает поиск средствами Firefox. Интернет-подсказки выключены по умолчанию. Если выбрать поставщика и выдать разрешение Firefox, введённый текст будет отправляться выбранному Google, DuckDuckGo, Microsoft Bing или Яндексу без cookies и адреса страницы-источника. Поставщик получает запрос и обычные данные подключения и обрабатывает их по своей политике. При открытии новой вкладки или фокусе на пустом поле такие запросы не отправляются. В приватных вкладках недавние запросы и интернет-подсказки отключены.</p>
+      <p>При явном импорте по ссылке расширение с разрешения пользователя обращается к указанному сайту и сохраняет полученный файл локально. Необязательный помощник Hyprland читает локальные параметры оформления и передаёт их расширению по Native Messaging без доступа к сети.</p>
+    </article>
+  </main>
+</body>
+</html>
