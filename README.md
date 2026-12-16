@@ -37,3 +37,7 @@ npx --yes web-ext@10.10.0 build -s extension --no-config-discovery
 ```
 
 The build packages the readable files in `extension/` without transpiling or minifying them. See the [reviewer instructions](amo/REVIEW.md) for the versioned build command and test steps.
+
+## License
+
+Original Minimalist Tab source code is licensed under the [Mozilla Public License 2.0](LICENSE). The bundled font is covered by the [SIL Open Font License](extension/OFL.txt). Firefox branding assets retain their original terms.

@@ -1,0 +1,9 @@
+The original Minimalist Tab source code is subject to the terms of the
+Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed
+with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+The source repository and its LICENSE file are available at:
+https://github.com/EcstasyMDMA/MinimalistTab
+
+The bundled font is covered by OFL.txt. Firefox branding assets retain
+their original terms.
